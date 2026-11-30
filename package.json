@@ -1,7 +1,7 @@
 {
   "name": "@apiheron/sdk",
-  "version": "0.6.0",
-  "description": "Browser capture for Apiheron: records which API response fields an app reads.",
+  "version": "0.7.0",
+  "description": "Browser capture for Apiheron: records which API response fields an app reads. Includes the apiheron-check CI command.",
   "license": "MIT",
   "homepage": "https://apiheron.com/docs",
   "repository": {
@@ -15,6 +15,9 @@
     "dist",
     "README.md"
   ],
+  "bin": {
+    "apiheron-check": "dist/check.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -30,7 +33,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "rm -rf dist && bun build src/index.ts src/tanstack.ts --outdir dist --target browser --format esm --splitting --external @tanstack/query-core && tsc -p tsconfig.build.json && bun fix-dts.ts",
+    "build": "rm -rf dist && bun build src/index.ts src/tanstack.ts --outdir dist --target browser --format esm --splitting --external @tanstack/query-core && tsc -p tsconfig.build.json && bun fix-dts.ts && bun build src/check-cli.ts --outfile dist/check.js --target node --format esm --banner \"#!/usr/bin/env node\"",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "prepack": "bun run build"

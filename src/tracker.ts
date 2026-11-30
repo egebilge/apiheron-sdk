@@ -130,6 +130,15 @@ export function readsOf(requestId: string): string[] {
   return [...(usage.get(requestId)?.seen ?? [])];
 }
 
+/** Paths whose fields cannot be called unread: walked as a whole, or handed out raw. */
+export function gapsOf(requestId: string) {
+  const entry = usage.get(requestId);
+  return {
+    enumerated: [...(entry?.enumerated ?? [])],
+    untracked: [...(entry?.untracked ?? [])],
+  };
+}
+
 export function setQueryKey(requestId: string, queryKey: string) {
   const entry = usage.get(requestId);
   if (entry) entry.queryKey = queryKey;

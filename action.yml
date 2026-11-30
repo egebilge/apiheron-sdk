@@ -1,0 +1,88 @@
+# Apiheron change check as a GitHub Action. Fails the job when a field the
+# frontend was observed reading would disappear (exit 1), or when there is not
+# enough evidence to tell (exit 2). On pull requests it keeps one comment with
+# the result up to date. 0.7.0 is replaced with the package version when
+# this repository is exported, so the action runs the matching CLI.
+name: Apiheron change check
+description: Fail a pull request that removes an API response field the frontend reads.
+branding:
+  icon: shield
+  color: purple
+inputs:
+  token:
+    description: Apiheron API token with the check permission. Store it as a secret.
+    required: true
+  baseline:
+    description: Release the frontend runs today.
+    required: true
+  current:
+    description: Candidate release to compare. Give this or manifest.
+    required: false
+  manifest:
+    description: Path to a JSON file listing the fields each changed endpoint will keep. Give this or current.
+    required: false
+  since:
+    description: Only consider requests from this time on, in epoch milliseconds.
+    required: false
+  scenario:
+    description: Only consider requests recorded under this scenario name.
+    required: false
+  url:
+    description: Apiheron address.
+    required: false
+    default: https://app.apiheron.com
+  comment:
+    description: Post the result on the pull request. Needs pull-requests write permission.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used to comment.
+    required: false
+    default: ${{ github.token }}
+outputs:
+  exit-code:
+    description: 0 clear, 1 a read field would disappear, 2 not enough evidence or the check failed.
+    value: ${{ steps.check.outputs.code }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        APIHERON_URL: ${{ inputs.url }}
+        APIHERON_API_TOKEN: ${{ inputs.token }}
+        BASELINE: ${{ inputs.baseline }}
+        CURRENT: ${{ inputs.current }}
+        MANIFEST: ${{ inputs.manifest }}
+        SINCE: ${{ inputs.since }}
+        SCENARIO: ${{ inputs.scenario }}
+      run: |
+        args=(--baseline "$BASELINE" --summary "$RUNNER_TEMP/apiheron-check.md")
+        [ -n "$CURRENT" ] && args+=(--current "$CURRENT")
+        [ -n "$MANIFEST" ] && args+=(--manifest "$MANIFEST")
+        [ -n "$SINCE" ] && args+=(--since "$SINCE")
+        [ -n "$SCENARIO" ] && args+=(--scenario "$SCENARIO")
+        set +e
+        npx --yes --package @apiheron/sdk@0.7.0 apiheron-check "${args[@]}"
+        echo "code=$?" >> "$GITHUB_OUTPUT"
+    - if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        summary="$RUNNER_TEMP/apiheron-check.md"
+        [ -f "$summary" ] || exit 0
+        # One comment per pull request, found by the marker the summary starts with.
+        id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+          --jq '.[] | select(.body | startswith("<!-- apiheron-check -->")) | .id' | tail -n 1)
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$summary" > /dev/null
+        else
+          gh api "repos/$REPO/issues/$PR/comments" -F "body=@$summary" > /dev/null
+        fi || echo "::warning::Could not comment on the pull request (on a fork the token is read-only)."
+    - shell: bash
+      env:
+        CODE: ${{ steps.check.outputs.code }}
+      run: exit "${CODE:-2}"

@@ -161,6 +161,23 @@ are not replayed because usage operations are not idempotent. Inspect
 is not silently reported as sent. Beacon acceptance means queued by the browser,
 not confirmed by the collector.
 
+## CI change check
+
+The package also ships `apiheron-check`, which asks Apiheron whether a release
+would drop a response field the frontend was observed reading. Needs Node 18 or
+later and an API token with the check permission.
+
+```sh
+APIHERON_URL=https://app.apiheron.com APIHERON_API_TOKEN=... \
+  npx --yes --package @apiheron/sdk apiheron-check --baseline v1.4.0 --current v1.5.0
+```
+
+Exit 0: clear. 1: a field read in the baseline would disappear. 2: not enough
+evidence, or the check could not run. `--manifest FILE` checks a planned set of
+remaining fields instead of a second release; `--summary FILE` writes Markdown.
+In GitHub Actions, `uses: egebilge/apiheron-sdk@v<version>` runs it and keeps a
+comment on the pull request. The result covers captured traffic only.
+
 ## Source and issues
 
 The source of this package lives at

@@ -2,6 +2,11 @@ import type { IngestBatch } from "./core/schema";
 import { INGEST_LIMITS } from "./core/limits";
 import { drainRequests } from "./capture";
 import { diagnostics } from "./diagnostics";
+import {
+  type GroupName,
+  groupNamesDelivered,
+  unsentGroupNames,
+} from "./groups";
 import { drainUsage } from "./tracker";
 
 const MAX_EVENTS_PER_BATCH = INGEST_LIMITS.events;
@@ -126,7 +131,7 @@ export async function flush(
   diagnostics.pausedUntil = 0;
   sending = true;
   try {
-    const blobOf = (items: typeof pending) =>
+    const blobOf = (items: typeof pending, groupNames: GroupName[]) =>
       new Blob(
         [
           JSON.stringify({
@@ -134,6 +139,7 @@ export async function flush(
             sessionId,
             release: release?.slice(0, 128),
             sentAt: Date.now(),
+            ...(groupNames.length ? { groupNames } : {}),
             events: items.map((item) => item.event),
           }),
         ],
@@ -141,11 +147,12 @@ export async function flush(
       );
     while (pending.length) {
       let n = Math.min(MAX_EVENTS_PER_BATCH, pending.length);
-      let body = blobOf(pending.slice(0, n));
+      const names = unsentGroupNames();
+      let body = blobOf(pending.slice(0, n), names);
       const limit = onUnload ? UNLOAD_MAX_BYTES : MAX_BATCH_BYTES;
       while (n > 1 && body.size >= limit) {
         n = Math.ceil(n / 2);
-        body = blobOf(pending.slice(0, n));
+        body = blobOf(pending.slice(0, n), names);
       }
       const batch = pending.splice(0, n);
       if (body.size >= limit) {
@@ -168,6 +175,7 @@ export async function flush(
         diagnostics.lastStatus = response.status;
         if (response.ok) {
           diagnostics.sent += batch.length;
+          groupNamesDelivered(names);
           continue;
         }
         diagnostics.failures++;

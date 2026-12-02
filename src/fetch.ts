@@ -9,7 +9,7 @@ import {
 } from "./capture";
 import { diagnostics } from "./diagnostics";
 import { expectParse, installParse, nativeParse } from "./parse";
-import { currentScenario, type Scenario } from "./scenario";
+import { type RequestContext, requestContext } from "./scenario";
 import { requestIdOf, track } from "./tracker";
 
 const PATCHED = Symbol.for("apiheron.fetch");
@@ -25,7 +25,7 @@ type Ctx = {
   captured?: boolean;
   /** Clones share telemetry identity, but parse into independent objects. */
   requestId?: string;
-  scenario: Scenario | null;
+  context: RequestContext | null;
 };
 
 /** Patches `globalThis.fetch` so JSON bodies read via `response.json()` are captured. Requests to `skipPrefix` pass through. */
@@ -59,7 +59,7 @@ export function instrumentFetch(skipPrefix: string) {
         if (response.status >= 400) {
           captureFailure({
             source: "fetch",
-            scenario: before.scenario,
+            context: before.context,
             method: before.method,
             url: response.url || before.url,
             body: before.body,
@@ -103,7 +103,7 @@ function failed(before: Omit<Ctx, "downloaded">, error: unknown) {
     if (name !== "TypeError" && name !== "TimeoutError") return;
     captureFailure({
       source: "fetch",
-      scenario: before.scenario,
+      context: before.context,
       method: before.method,
       url: before.url,
       body: before.body,
@@ -137,7 +137,7 @@ function prepare(
     body,
     initiator: callSite(),
     start: performance.now(),
-    scenario: currentScenario() ?? null,
+    context: requestContext(),
   };
 }
 
@@ -153,7 +153,7 @@ function instrument(response: Response, ctx: Ctx): Response {
   };
   const fields = (text: string, end: number | undefined) => ({
     source: "fetch" as const,
-    scenario: ctx.scenario,
+    context: ctx.context,
     method: ctx.method,
     url: response.url || ctx.url,
     body: ctx.body,

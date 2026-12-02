@@ -1,3 +1,5 @@
+import { currentGroups } from "./groups";
+
 export type Scenario = { scenario: string; scenarioRunId: string };
 let active: (Scenario & { startedAt: number }) | undefined;
 
@@ -24,4 +26,13 @@ export function currentScenario(): Scenario | undefined {
   return active
     ? { scenario: active.scenario, scenarioRunId: active.scenarioRunId }
     : undefined;
+}
+
+/** What a request takes along when it starts: the scenario and the groups. */
+export type RequestContext = Partial<Scenario> & {
+  groups?: Record<string, string>;
+};
+export function requestContext(): RequestContext {
+  const groups = currentGroups();
+  return { ...currentScenario(), ...(groups && { groups }) };
 }

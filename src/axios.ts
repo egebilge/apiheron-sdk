@@ -1,6 +1,6 @@
 import { bodyBytes, callSite, capture } from "./capture";
 import { diagnostics } from "./diagnostics";
-import { currentScenario, type Scenario } from "./scenario";
+import { type RequestContext, requestContext } from "./scenario";
 import { capturedXhr } from "./xhr";
 
 // Structural types so the SDK does not depend on axios.
@@ -12,7 +12,7 @@ type Config = {
   data?: unknown;
   responseType?: string;
   [START]?: number;
-  [SCENARIO]?: Scenario | null;
+  [CONTEXT]?: RequestContext | null;
   [INITIATOR]?: string | null;
 };
 type Response = {
@@ -29,7 +29,7 @@ type AxiosLike = {
   };
 };
 
-const SCENARIO = Symbol.for("apiheron.scenario");
+const CONTEXT = Symbol.for("apiheron.context");
 const patched = new WeakSet<object>();
 
 const START = Symbol.for("apiheron.start");
@@ -47,9 +47,13 @@ export function instrumentAxios(instance: AxiosLike) {
   instance.interceptors.request.use((config) => {
     // init() chose not to record this page load: leave the app untouched.
     if (!diagnostics.sampled) return config;
-    config[START] = performance.now();
-    config[SCENARIO] = currentScenario() ?? null;
-    config[INITIATOR] = callSite();
+    try {
+      config[START] = performance.now();
+      config[CONTEXT] = requestContext();
+      config[INITIATOR] = callSite();
+    } catch {
+      diagnostics.errors++;
+    }
     return config;
   });
   instance.interceptors.response.use((response) => {
@@ -69,7 +73,7 @@ export function instrumentAxios(instance: AxiosLike) {
       const text = response.request?.responseText;
       response.data = capture({
         source: "axios",
-        scenario: config[SCENARIO],
+        context: config[CONTEXT],
         method: config.method ?? "get",
         url,
         // transformRequest has already serialized it by response time.

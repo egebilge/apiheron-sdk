@@ -56,6 +56,40 @@ instrumentQueryClient(queryClient); // before the first query
 | `captureRequests` | `boolean`  | `false`  | Also send each request's URL and body as sent, for "Copy as cURL".      |
 | `captureResponses` | `boolean` | `false`  | With `captureRequests`, also send each JSON response (first 32 KB), for the request detail view. |
 | `maskFields`      | `(string \| RegExp)[]` | `[]` | Extra field names to mask in captured URLs and bodies. Matched against the name lowercased with separators removed (`TC_Kimlik_No` → `tckimlikno`). |
+| `groups`          | `Record<string, string \| number \| { key, name? }>` | none | Groups the app is in from the start; same as calling `setGroup` for each. |
+
+## Groups
+
+Tell the SDK which customer, tenant or database the app is working for, and
+every captured request carries it. Apiheron then shows which groups a failing
+endpoint or a finding affects, and filters requests by group.
+
+```ts
+import { clearGroup, init, setGroup } from "@apiheron/sdk";
+
+init({ key, endpoint, groups: { company: { key: 42, name: "Acme" } } });
+
+// After the user switches tenant:
+setGroup("company", 43, "Globex");
+setGroup("database", "eu-2");
+clearGroup("database"); // or setGroup("database", null)
+```
+
+- `type` matches `/^[a-z][a-z0-9_]{0,31}$/`; at most 5 types at once, further
+  types are ignored. `key` is sent as a string of 1-128 characters.
+- A request carries the groups that were set when it **started**, so a switch
+  while a request is in flight does not relabel it.
+- Names (1-200 characters, trimmed) are sent once per page session, with the
+  next batch, and are kept per project, so a rename shows on older requests
+  too. A name that looks like personal data (an e-mail, a phone, card or
+  T.C. kimlik number, an IBAN) is not sent; the key alone is shown. Keys are
+  sent as given: use an id, not an e-mail.
+- Invalid input is ignored (a `console.debug` line), never thrown.
+- Names can also be set from your backend with
+  `PUT /api/v1/projects/:id/groups`; those win over names from the SDK.
+
+The script-tag build exposes the same calls as `window.apiheron.setGroup` and
+`window.apiheron.clearGroup`.
 
 ## What leaves the page
 
@@ -73,6 +107,8 @@ instrumentQueryClient(queryClient); // before the first query
   replaces each with a keyed hash under its own secret before storing it, so
   what is kept cannot be reversed without that secret.
 - TanStack query keys as random, page-scoped aliases; scenario names as typed.
+- Group types and keys from `setGroup`, as given, and group names unless they
+  look like personal data.
 - Failed requests without a JSON body, with the same fields and no field
   paths: a network error or timeout as status `0`, and non-JSON error pages
   (a proxy's 502/504, an HTML 500) with their status. Requests the app aborts,
@@ -149,8 +185,8 @@ Query keys use random, page-scoped aliases; raw key arguments never leave the
 page. Equality is preserved within that page, and cache-split detection compares
 within a session. After 5,000 distinct keys, additional keys are not linked.
 
-Requests include `tracking`, `truncated`, `sdkVersion`, and optional `scenario`
-and `scenarioRunId`. Untracked or truncated captures are excluded from field
+Requests include `tracking`, `truncated`, `sdkVersion`, and optional `scenario`,
+`scenarioRunId` and `groups`. Untracked or truncated captures are excluded from field
 usage advice. The collector's existing schema accepts older SDK events too.
 
 Delivery is bounded and best effort. Explicit 429 responses pause immediately

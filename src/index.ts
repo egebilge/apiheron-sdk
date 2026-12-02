@@ -2,11 +2,13 @@ import { newId, setIgnored } from "./capture";
 import { instrumentClone } from "./clone";
 import { diagnostics } from "./diagnostics";
 import { instrumentFetch } from "./fetch";
+import { type GroupInput, setGroups } from "./groups";
 import { setMaskFields } from "./mask";
 import { setCaptureRequests, setCaptureResponses } from "./replay";
 import { instrumentXhr } from "./xhr";
 
 export { getCaptureHealth } from "./diagnostics";
+export { clearGroup, type GroupInput, setGroup } from "./groups";
 export { endScenario, startScenario } from "./scenario";
 
 import { flush } from "./transport";
@@ -52,6 +54,12 @@ export type InitOptions = {
    * lowercased with separators removed: `TC_Kimlik_No` is `tckimlikno`.
    */
   maskFields?: (string | RegExp)[];
+  /**
+   * Groups the app is in from the start, e.g. `{ company: { key: 42, name:
+   * "Acme" } }`; same as calling `setGroup` for each. Change them later with
+   * `setGroup` and `clearGroup`.
+   */
+  groups?: Record<string, GroupInput>;
 };
 
 const STARTED = Symbol.for("apiheron.started");
@@ -73,12 +81,14 @@ export function init({
   captureRequests = false,
   captureResponses = false,
   maskFields = [],
+  groups,
 }: InitOptions) {
   if (typeof window === "undefined") return; // SSR / tests: nothing to capture.
   const scope = globalThis as { [STARTED]?: true };
   if (scope[STARTED]) return;
   scope[STARTED] = true;
   diagnostics.initialized = true;
+  setGroups(groups);
   diagnostics.sampled = Math.random() < sampleRate;
   if (!diagnostics.sampled) return; // NaN or 0: never recorded.
 

@@ -4,7 +4,7 @@ import { isIdSegment, normalizeRoute, shapeOf } from "./core/shape";
 import { diagnostics, SDK_VERSION } from "./diagnostics";
 import { nativeParse } from "./parse";
 import { replayOf } from "./replay";
-import { currentScenario, type Scenario } from "./scenario";
+import { type RequestContext, requestContext } from "./scenario";
 import { requestIdOf, track } from "./tracker";
 
 // ponytail: drops oldest past MAX_QUEUED when the collector is down.
@@ -32,7 +32,7 @@ type Captured = {
   initiator?: string | null;
   /** The app parsed the body itself: record the request, claim no field reads. */
   untracked?: boolean;
-  scenario?: Scenario | null;
+  context?: RequestContext | null;
 };
 
 /**
@@ -125,7 +125,7 @@ function record({
   end = performance.now(),
   initiator = null,
   untracked = false,
-  scenario = currentScenario(),
+  context = requestContext(),
 }: Captured) {
   if (IGNORED_PATHS.test(url) || ignored.some((p) => url.includes(p)))
     return null;
@@ -145,7 +145,7 @@ function record({
     sdkVersion: SDK_VERSION,
     tracking: untracked ? "untracked" : "tracked",
     truncated,
-    ...scenario,
+    ...context,
     id,
     source,
     method: method.toUpperCase().slice(0, 16),

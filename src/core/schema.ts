@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INGEST_LIMITS } from "./limits";
+import { GROUP_TYPE, INGEST_LIMITS } from "./limits";
 
 // Ingest is a trust boundary: anything on localhost can POST to the collector.
 // Every string and list is capped.
@@ -20,6 +20,9 @@ const body = (max: number) =>
     .string()
     .max(max)
     .transform((value) => value.replaceAll("\u0000", ""));
+
+const groupType = z.string().regex(GROUP_TYPE);
+const groupKey = line(INGEST_LIMITS.groupKeyLength).pipe(z.string().min(1));
 
 const id = z
   .string()
@@ -67,6 +70,11 @@ export const RequestEventSchema = z.object({
   sdkVersion: line(64).nullish(),
   scenario: line(INGEST_LIMITS.scenarioLength).nullish(),
   scenarioRunId: id.nullish(),
+  /** `setGroup` values when the request started: type to key. Absent before SDK 0.8. */
+  groups: z
+    .record(groupType, groupKey)
+    .refine((groups) => Object.keys(groups).length <= INGEST_LIMITS.groupTypes)
+    .nullish(),
   /**
    * Only with `captureRequests`: the unmasked URL and body, secret-like names
    * masked, so the request can be copied as cURL. `omitted` says why a body
@@ -120,12 +128,21 @@ export const UsageEventSchema = z.object({
   untracked: gaps,
 });
 
+/** A group's display name, from the SDK's batches or the developer API. */
+export const GroupNameSchema = z.object({
+  type: groupType,
+  key: groupKey,
+  name: line(INGEST_LIMITS.groupNameLength).pipe(z.string().min(1)),
+});
+
 export const IngestBatchSchema = z.object({
   sessionId: id,
   /** Build of the app that sent the batch, from `data-release`, e.g. a commit SHA. */
   release: line(128).optional(),
   /** Sender's `Date.now()` when the batch left, so the collector can undo clock skew; absent from SDKs before 2026-09-23. */
   sentAt: z.number().optional(),
+  /** Group names not yet delivered in this page session. Absent before SDK 0.8. */
+  groupNames: z.array(GroupNameSchema).max(INGEST_LIMITS.groupNames).optional(),
   events: z
     .array(z.discriminatedUnion("type", [RequestEventSchema, UsageEventSchema]))
     .max(INGEST_LIMITS.events),
@@ -135,3 +152,4 @@ export type Op = z.infer<typeof OpSchema>;
 export type RequestEvent = z.infer<typeof RequestEventSchema>;
 export type UsageEvent = z.infer<typeof UsageEventSchema>;
 export type IngestBatch = z.infer<typeof IngestBatchSchema>;
+export type GroupName = z.infer<typeof GroupNameSchema>;

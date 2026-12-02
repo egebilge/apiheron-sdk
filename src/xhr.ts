@@ -9,7 +9,7 @@ import {
 } from "./capture";
 import { diagnostics } from "./diagnostics";
 import { expectParse, installParse, nativeParse } from "./parse";
-import { currentScenario, type Scenario } from "./scenario";
+import { type RequestContext, requestContext } from "./scenario";
 
 const PATCHED = Symbol.for("apiheron.xhr");
 
@@ -19,7 +19,7 @@ type Meta = {
   body: unknown;
   start: number;
   initiator: string | null;
-  scenario: Scenario | null;
+  context: RequestContext | null;
 };
 const metas = new WeakMap<XMLHttpRequest, Meta>();
 /** Requests recorded here; the axios interceptor skips them. */
@@ -60,7 +60,7 @@ export function instrumentXhr(skipPrefix: string) {
           body: undefined,
           start: performance.now(),
           initiator: null,
-          scenario: null,
+          context: null,
         });
       }
     } catch {
@@ -75,7 +75,7 @@ export function instrumentXhr(skipPrefix: string) {
       if (meta) {
         meta.body = body ?? undefined;
         meta.initiator = callSite();
-        meta.scenario = currentScenario() ?? null;
+        meta.context = requestContext();
         meta.start = performance.now();
       }
     } catch {

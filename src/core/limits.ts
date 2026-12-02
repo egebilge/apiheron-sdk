@@ -21,4 +21,12 @@ export const INGEST_LIMITS = {
   replayBodyLength: 8192,
   /** Opt-in `captureResponses`: response body kept up to this many characters, cut beyond. */
   replayResponseLength: 32768,
+  /** `setGroup`: group types at once, key and name length, names per batch. */
+  groupTypes: 5,
+  groupKeyLength: 128,
+  groupNameLength: 200,
+  groupNames: 50,
 } as const;
+
+/** A group type: `company`, `tenant`, `database`. */
+export const GROUP_TYPE = /^[a-z][a-z0-9_]{0,31}$/;

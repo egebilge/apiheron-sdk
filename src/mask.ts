@@ -1,3 +1,4 @@
+import { INGEST_LIMITS } from "./core/limits";
 import { isSecretName, isSecretValue } from "./core/secrets";
 
 /** Stands in for a masked value. */
@@ -83,29 +84,77 @@ const isCard = (digits: string) =>
   /^[2-6]/.test(digits) &&
   luhn(digits);
 
+const isPersonalNumber = (digits: string) =>
+  isTcKimlik(digits) || isCard(digits) || MOBILE.test(digits);
+
+// Inside longer text. Bounded quantifiers and no lookbehind: linear, and
+// parsed by older Safari.
+/** One local-part character is enough; `%40` is an URL-encoded `@`. */
+const EMAIL_IN =
+  /[\p{L}\d._%+-](?:@|%40)[\p{L}\d-]{1,63}(?:\.[\p{L}\d-]{1,63}){0,8}\.\p{L}{2,24}/u;
+/** Upper case, optionally in groups of four. */
+const IBAN_IN = /\b[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){2,7}(?: ?[A-Z\d]{1,3})?\b/g;
+/** Digits joined by spaces, dashes or parentheses; not part of a word or a decimal. */
+const NUMBER_IN = /(?:^|[^\p{L}\d_.])(\d(?:[\d ()-]*\d)?)(?![\p{L}\d_]|\.\d)/gu;
+
+/**
+ * Any run of whole digit groups (`0532 123 45 67 2 kişi`) that is personal.
+ * A card is written in groups of four or more, so two dates
+ * (`2026-11-24 2026-11-27`) do not join into one.
+ */
+function hasPersonalNumber(token: string) {
+  const groups = token.split(/\D+/);
+  for (let i = 0; i < groups.length; i++)
+    for (
+      let j = i, digits = "", card = true;
+      j < groups.length && digits.length < 16;
+      j++
+    ) {
+      const group = groups[j] ?? "";
+      digits += group;
+      card &&= group.length >= 4;
+      if (
+        digits.length >= 10 &&
+        (isTcKimlik(digits) || MOBILE.test(digits) || (card && isCard(digits)))
+      )
+        return true;
+    }
+  return false;
+}
+
 /**
  * Values that identify a person whatever the field is called: e-mail,
- * T.C. kimlik no, card number, IBAN, Turkish mobile number; and values that
- * are a credential (a JWT, an `Authorization` value). Checksums keep ordinary
- * ids and amounts from matching.
+ * T.C. kimlik no, card number, IBAN, Turkish mobile number, as the whole
+ * value or anywhere inside it; and values that are a credential (a JWT, an
+ * `Authorization` value). Checksums and prefixes keep ordinary ids, amounts
+ * and timestamps from matching.
  */
 export function isPersonalValue(value: unknown): boolean {
-  // Before the length limit: a JWT is longer than any personal value.
   if (isSecretValue(value)) return true;
   if (typeof value === "number")
     return (
       Number.isSafeInteger(value) &&
       value > 0 &&
-      (isTcKimlik(String(value)) ||
-        isCard(String(value)) ||
-        MOBILE.test(String(value)))
+      isPersonalNumber(String(value))
     );
-  if (typeof value !== "string" || value.length < 6 || value.length > 64)
-    return false;
-  const text = value.trim();
+  if (typeof value !== "string" || value.length < 6) return false;
+  // No caller sends more of one string than a captured response holds; the
+  // margin keeps a value cut at that edge whole, and a 5 MB base64 string cheap.
+  const text = value.slice(0, INGEST_LIMITS.replayResponseLength + 1024).trim();
   if (EMAIL.test(text)) return true;
   const compact = text.replace(/[\s()+-]/g, "");
-  if (/^\d+$/.test(compact))
-    return isTcKimlik(compact) || isCard(compact) || MOBILE.test(compact);
-  return isIban(compact.toUpperCase());
+  if (
+    /^\d+$/.test(compact)
+      ? isPersonalNumber(compact)
+      : isIban(compact.toUpperCase())
+  )
+    return true;
+  if (EMAIL_IN.test(text)) return true;
+  for (const [token] of text.matchAll(IBAN_IN))
+    if (isIban(token.replaceAll(" ", ""))) return true;
+  // A spaced dash separates two values (`2026-11-24 - 2026-11-27`, `52 500 -
+  // 62 500`), not the groups of one number.
+  for (const [, token = ""] of text.matchAll(NUMBER_IN))
+    if (token.split(/ +- +/).some(hasPersonalNumber)) return true;
+  return false;
 }

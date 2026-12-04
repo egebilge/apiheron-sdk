@@ -132,10 +132,11 @@ The script-tag build exposes the same calls as `window.apiheron.setGroup` and
   card number and IBAN with valid checksums, Turkish mobile number), and the
   names you list in `maskFields` (script tag: `data-mask-fields`, comma
   separated). Names, addresses and landlines have no recognizable format:
-  list their field names. Masking is best effort: a value is checked as a
-  whole, so an e-mail inside a sentence and any string over 64 characters
-  pass unmasked. Apiheron stores captured URLs, bodies and responses only
-  from SDK 0.5.0 and later.
+  list their field names. A string that contains such a value anywhere,
+  such as an e-mail inside a sentence, is replaced as a whole. Masking is
+  best effort: a number glued to a word (`TC10000000146`) or written with
+  dots passes unmasked. Apiheron stores captured URLs, bodies and responses
+  only from SDK 0.5.0 and later.
 
 Use `ignore` for URLs that should not be recorded at all.
 

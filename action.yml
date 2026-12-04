@@ -1,7 +1,7 @@
 # Apiheron change check as a GitHub Action. Fails the job when a field the
 # frontend was observed reading would disappear (exit 1), or when there is not
 # enough evidence to tell (exit 2). On pull requests it keeps one comment with
-# the result up to date. 0.8.0 is replaced with the package version when
+# the result up to date. 0.8.1 is replaced with the package version when
 # this repository is exported, so the action runs the matching CLI.
 name: Apiheron change check
 description: Fail a pull request that removes an API response field the frontend reads.
@@ -63,7 +63,7 @@ runs:
         [ -n "$SINCE" ] && args+=(--since "$SINCE")
         [ -n "$SCENARIO" ] && args+=(--scenario "$SCENARIO")
         set +e
-        npx --yes --package @apiheron/sdk@0.8.0 apiheron-check "${args[@]}"
+        npx --yes --package @apiheron/sdk@0.8.1 apiheron-check "${args[@]}"
         echo "code=$?" >> "$GITHUB_OUTPUT"
     - if: inputs.comment == 'true' && github.event.pull_request.number
       shell: bash

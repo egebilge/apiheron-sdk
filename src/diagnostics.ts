@@ -7,6 +7,8 @@ const health = {
   sampled: true,
   adapters: { fetch: false, xhr: false, axios: false, tanstack: false },
   captured: 0,
+  sized: 0,
+  sizingMs: 0,
   untracked: 0,
   truncated: 0,
   truncatedUsage: 0,

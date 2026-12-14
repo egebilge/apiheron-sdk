@@ -1,4 +1,4 @@
-import { newId, setIgnored } from "./capture";
+import { newId, setFieldSizeRate, setIgnored } from "./capture";
 import { instrumentClone } from "./clone";
 import { diagnostics } from "./diagnostics";
 import { instrumentFetch } from "./fetch";
@@ -9,8 +9,9 @@ import { instrumentXhr } from "./xhr";
 
 export { getCaptureHealth } from "./diagnostics";
 export { clearGroup, type GroupInput, setGroup } from "./groups";
-export { endScenario, startScenario } from "./scenario";
+export { endScenario, startScenario, withScenario } from "./scenario";
 
+import { enableScenarioEvents } from "./scenario";
 import { flush } from "./transport";
 
 export { instrumentAxios } from "./axios";
@@ -39,6 +40,10 @@ export type InitOptions = {
    * (password, token, …_key) are always masked; headers are never read.
    */
   captureRequests?: boolean;
+  /** Fraction of captured JSON responses to estimate per-path sizes on. Default 0. */
+  fieldSizeSampleRate?: number;
+  /** Optional allowlist of scalar field names in captured JSON and query parameters. */
+  allowFields?: string[];
   /**
    * With `captureRequests`, also record each JSON response as received
    * (default false), cut at 32 KB, so the dashboard can show what came back.
@@ -78,6 +83,8 @@ export function init({
   ignore = [],
   release,
   sampleRate = 1,
+  fieldSizeSampleRate = 0,
+  allowFields,
   captureRequests = false,
   captureResponses = false,
   maskFields = [],
@@ -92,10 +99,12 @@ export function init({
   diagnostics.sampled = Math.random() < sampleRate;
   if (!diagnostics.sampled) return; // NaN or 0: never recorded.
 
+  enableScenarioEvents();
   setIgnored(ignore);
   setCaptureRequests(captureRequests);
   setCaptureResponses(captureResponses);
-  setMaskFields(maskFields);
+  setMaskFields(maskFields, allowFields);
+  setFieldSizeRate(fieldSizeSampleRate);
   instrumentFetch(endpoint);
   instrumentXhr(endpoint);
   instrumentClone();

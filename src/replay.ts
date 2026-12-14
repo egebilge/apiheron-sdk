@@ -1,5 +1,5 @@
 import { INGEST_LIMITS } from "./core/limits";
-import { isMaskedName, isPersonalValue, MASK } from "./mask";
+import { allowlisted, isMaskedName, isPersonalValue, MASK } from "./mask";
 import { nativeParse } from "./parse";
 
 export { MASK };
@@ -40,12 +40,12 @@ export function boundedJson(value: unknown, limit: number) {
     }
     out += text;
   };
-  const walk = (inner: unknown): void => {
+  const walk = (inner: unknown, field?: string): void => {
     if (Array.isArray(inner)) {
       write("[");
       inner.forEach((item, i) => {
         if (i) write(",");
-        walk(item === undefined ? null : item);
+        walk(item === undefined ? null : item, field);
       });
       write("]");
     } else if (inner !== null && typeof inner === "object") {
@@ -57,12 +57,12 @@ export function boundedJson(value: unknown, limit: number) {
         first = false;
         write(`${JSON.stringify(key)}:`);
         if (isMaskedName(key)) write(JSON.stringify(MASK));
-        else walk(item);
+        else walk(item, key);
       }
       write("}");
     } else
       write(
-        isPersonalValue(inner)
+        !allowlisted(field) || isPersonalValue(inner)
           ? JSON.stringify(MASK)
           : (JSON.stringify(inner) ?? "null"),
       );
@@ -80,7 +80,9 @@ const maskParams = (params: URLSearchParams) => {
   for (const [key, value] of params)
     masked.append(
       key,
-      isMaskedName(key) || isPersonalValue(value) ? MASK : value,
+      !allowlisted(key) || isMaskedName(key) || isPersonalValue(value)
+        ? MASK
+        : value,
     );
   return masked.toString();
 };
@@ -89,14 +91,14 @@ const maskParams = (params: URLSearchParams) => {
  * Recursively replaces values under secret-like or `maskFields` keys, and
  * values that identify a person; arrays keep their order.
  */
-export function maskJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(maskJson);
+export function maskJson(value: unknown, field?: string): unknown {
+  if (Array.isArray(value)) return value.map((v) => maskJson(v, field));
   if (value === null || typeof value !== "object")
-    return isPersonalValue(value) ? MASK : value;
+    return !allowlisted(field) || isPersonalValue(value) ? MASK : value;
   return Object.fromEntries(
     Object.entries(value).map(([key, inner]) => [
       key,
-      isMaskedName(key) ? MASK : maskJson(inner),
+      isMaskedName(key) ? MASK : maskJson(inner, key),
     ]),
   );
 }
@@ -150,6 +152,9 @@ export function replayOf(
   let href: string;
   try {
     const parsed = new URL(url, globalThis.location?.href);
+    parsed.hash = "";
+    parsed.username = "";
+    parsed.password = "";
     parsed.search = maskParams(parsed.searchParams);
     // `/guests/12345678950` or `/users/a@b.com`: an id that is personal data.
     parsed.pathname = parsed.pathname

@@ -75,6 +75,25 @@ test("the summary names the outcome and keeps observed text inert", () => {
 const dir = await mkdtemp(join(tmpdir(), "apiheron-check-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
+test("reports missing flows and pending field watches in PR summaries", () => {
+  const data = {
+    ...clear,
+    missingScenarios: ["refund"],
+    pendingRemovals: [
+      {
+        method: "GET",
+        route: "/orders",
+        path: "discount",
+        status: "waiting",
+        judgedDays: 7,
+      },
+    ],
+  };
+  expect(checkExitCode(data)).toBe(2);
+  const text = checkSummary(data, { baseline: "v1", scenario: "checkout" });
+  for (const value of ["refund", "checkout", "discount", "waiting", "7 d"])
+    expect(text).toContain(value);
+});
 test("runs against the API, writes the summary and refuses plain HTTP", async () => {
   let body: unknown;
   const server = Bun.serve({

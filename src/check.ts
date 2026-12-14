@@ -7,6 +7,14 @@ export type CheckResult = {
   ok: boolean;
   violations: { method: string; route: string; path: string }[];
   uncheckedEndpoints: string[];
+  missingScenarios?: string[];
+  pendingRemovals?: {
+    method: string;
+    route: string;
+    path: string;
+    status: string;
+    judgedDays: number;
+  }[];
 };
 
 export const USAGE =
@@ -32,6 +40,12 @@ export function checkExitCode(result: unknown): 0 | 1 | 2 {
   )
     return 2;
   if (value.violations.length) return 1;
+  if (
+    [value.missingScenarios, value.pendingRemovals].some(
+      (v) => v !== undefined && (!Array.isArray(v) || v.length > 0),
+    )
+  )
+    return 2;
   return value.ok === true && !value.uncheckedEndpoints.length ? 0 : 2;
 }
 
@@ -68,7 +82,13 @@ export const SUMMARY_MARKER = "<!-- apiheron-check -->";
 /** Markdown for a pull request comment or a job summary. */
 export function checkSummary(
   result: unknown,
-  compared: { baseline: string; current?: string; manifest?: string },
+  compared: {
+    baseline: string;
+    current?: string;
+    manifest?: string;
+    scenario?: string;
+    since?: string;
+  },
 ) {
   const exit = checkExitCode(result);
   const value = (result ?? {}) as Partial<CheckResult>;
@@ -91,6 +111,13 @@ export function checkSummary(
       ? `Baseline ${code(compared.baseline)} against the planned fields in ${code(compared.manifest)}.`
       : `Baseline ${code(compared.baseline)} against ${code(compared.current ?? "")}.`,
   ];
+  if (compared.scenario)
+    lines.push(
+      "",
+      `Coverage scenario · ${code(compared.scenario)}. Baseline reads include other observed scenarios.`,
+    );
+  if (compared.since)
+    lines.push("", `Since (Unix ms) · ${code(compared.since)}`);
   if (violations.length) {
     lines.push("", "| Method | Route | Field |", "| --- | --- | --- |");
     for (const v of violations.slice(0, LISTED))
@@ -99,6 +126,18 @@ export function checkSummary(
       );
     if (violations.length > LISTED)
       lines.push("", `…and ${violations.length - LISTED} more.`);
+  }
+  if (Array.isArray(value.missingScenarios) && value.missingScenarios.length) {
+    lines.push("", "Missing scenario coverage");
+    for (const name of value.missingScenarios.slice(0, LISTED))
+      lines.push(`- ${code(String(name))}`);
+  }
+  if (Array.isArray(value.pendingRemovals) && value.pendingRemovals.length) {
+    lines.push("", "Field watches still open");
+    for (const r of value.pendingRemovals.slice(0, LISTED))
+      lines.push(
+        `- ${code(`${r.method} ${r.route}`)} · ${code(String(r.path))} · ${code(String(r.status))} · ${Number(r.judgedDays)} d`,
+      );
   }
   if (unchecked.length) {
     lines.push("", "Not checked:");
@@ -160,6 +199,8 @@ export async function runCheck(
   const summary = checkSummary(result, {
     baseline: args.get("--baseline") ?? "",
     current: args.get("--current"),
+    scenario: args.get("--scenario"),
+    since: args.get("--since"),
     manifest,
   });
   const file = args.get("--summary");

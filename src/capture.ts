@@ -5,9 +5,14 @@ import { diagnostics, SDK_VERSION } from "./diagnostics";
 import { nativeParse } from "./parse";
 import { replayOf } from "./replay";
 import { type RequestContext, requestContext } from "./scenario";
+import { estimateFieldBytes } from "./sizes";
 import { requestIdOf, track } from "./tracker";
 
-// ponytail: drops oldest past MAX_QUEUED when the collector is down.
+let sizeRate = 0;
+export function setFieldSizeRate(rate: number) {
+  sizeRate = Number.isFinite(rate) ? Math.min(Math.max(rate, 0), 1) : 0;
+}
+// Drops oldest past MAX_QUEUED when the collector is down.
 const MAX_QUEUED = 1000;
 const queue: RequestEvent[] = [];
 /** Last requests, kept after flush for the dev panel (`data-badge`). */
@@ -39,7 +44,7 @@ type Captured = {
  * Dev-server internals (Next.js overlay, HMR) and React Server Component
  * payloads (`?_rsc=`) are not the app's API traffic.
  */
-const IGNORED_PATHS = /\/(__nextjs[_/]|_next\/)|[?&]_rsc=/;
+export const IGNORED_PATHS = /\/(__nextjs[_/]|_next\/)|[?&]_rsc=/;
 /** Substrings from `init({ ignore })` / `data-ignore`: matching URLs are not recorded. */
 let ignored: string[] = [];
 export const setIgnored = (patterns: string[]) => {
@@ -161,6 +166,12 @@ function record({
     startedAt: Date.now() - (performance.now() - start),
     durationMs: Math.max(0, end - start),
     bytes,
+    ...(sizeRate > 0 &&
+      !untracked &&
+      !truncated &&
+      Math.random() < sizeRate && {
+        fieldBytes: estimateFieldBytes(data, leaves, bytes),
+      }),
     leaves: untracked ? [] : leaves,
     itemCount,
     initiator: initiator?.slice(0, 1024) ?? null,

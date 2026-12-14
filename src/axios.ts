@@ -1,6 +1,10 @@
 import { bodyBytes, callSite, capture } from "./capture";
 import { diagnostics } from "./diagnostics";
-import { type RequestContext, requestContext } from "./scenario";
+import {
+  discountDuplicate,
+  type RequestContext,
+  requestContext,
+} from "./scenario";
 import { capturedXhr } from "./xhr";
 
 // Structural types so the SDK does not depend on axios.
@@ -62,7 +66,10 @@ export function instrumentAxios(instance: AxiosLike) {
     // An earlier app interceptor may have unwrapped data already.
     if (!config || data === null || typeof data !== "object") return response;
     // The XHR adapter recorded it and axios parsed the tracked body already.
-    if (response.request && capturedXhr.has(response.request)) return response;
+    if (response.request && capturedXhr.has(response.request)) {
+      discountDuplicate(config[CONTEXT]);
+      return response;
+    }
     // Blob/arraybuffer/document/stream are not parsed JSON, and XHR throws
     // InvalidStateError on responseText for them.
     const { responseType } = config;

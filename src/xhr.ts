@@ -5,6 +5,7 @@ import {
   captureFailure,
   captureLazy,
   contentLengthOf,
+  IGNORED_PATHS,
   isJsonBody,
 } from "./capture";
 import { diagnostics } from "./diagnostics";
@@ -46,7 +47,8 @@ export function instrumentXhr(skipPrefix: string) {
         String(args[1]),
         globalThis.location?.href ?? "http://localhost",
       ).href;
-      if (url.startsWith(skipPrefix)) metas.delete(this);
+      if (url.startsWith(skipPrefix) || IGNORED_PATHS.test(url))
+        metas.delete(this);
       else {
         // Registered at open, before the app's handlers: the proxy must be
         // ready when they parse the body.

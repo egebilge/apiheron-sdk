@@ -59,6 +59,10 @@ export const RequestEventSchema = z.object({
    * hides it (cross-origin without `Timing-Allow-Origin`) and from SDKs before 0.6.
    */
   waitMs: z.number().nonnegative().max(86_400_000).nullish(),
+  fieldBytes: z
+    .array(z.number().int().min(0).max(2147483647))
+    .max(512)
+    .nullish(),
   leaves: z.array(line(INGEST_LIMITS.pathLength)).max(INGEST_LIMITS.leaves),
   itemCount: z.number().int().nonnegative().nullable(),
   /** App call-site frames that started the request, e.g. `VersionPoll (version-poll.tsx:23)`. */
@@ -135,6 +139,17 @@ export const GroupNameSchema = z.object({
   name: line(INGEST_LIMITS.groupNameLength).pipe(z.string().min(1)),
 });
 
+export const ScenarioEventSchema = z.object({
+  type: z.literal("scenario"),
+  scenario: line(INGEST_LIMITS.scenarioLength).pipe(z.string().trim().min(1)),
+  scenarioRunId: id,
+  outcome: z.enum(["completed", "failed", "unknown"]),
+  startedAt: z.number().int().nonnegative(),
+  endedAt: z.number().int().nonnegative(),
+  requestCount: z.number().int().min(0).max(1_000_000),
+});
+export type ScenarioEvent = z.infer<typeof ScenarioEventSchema>;
+
 export const IngestBatchSchema = z.object({
   sessionId: id,
   /** Build of the app that sent the batch, from `data-release`, e.g. a commit SHA. */
@@ -144,7 +159,13 @@ export const IngestBatchSchema = z.object({
   /** Group names not yet delivered in this page session. Absent before SDK 0.8. */
   groupNames: z.array(GroupNameSchema).max(INGEST_LIMITS.groupNames).optional(),
   events: z
-    .array(z.discriminatedUnion("type", [RequestEventSchema, UsageEventSchema]))
+    .array(
+      z.discriminatedUnion("type", [
+        RequestEventSchema,
+        UsageEventSchema,
+        ScenarioEventSchema,
+      ]),
+    )
     .max(INGEST_LIMITS.events),
 });
 

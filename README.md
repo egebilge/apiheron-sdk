@@ -56,6 +56,8 @@ instrumentQueryClient(queryClient); // before the first query
 | `captureRequests` | `boolean`  | `false`  | Also send each request's URL and body as sent, for "Copy as cURL".      |
 | `captureResponses` | `boolean` | `false`  | With `captureRequests`, also send each JSON response (first 32 KB), for the request detail view. |
 | `maskFields`      | `(string \| RegExp)[]` | `[]` | Extra field names to mask in captured URLs and bodies. Matched against the name lowercased with separators removed (`TC_Kimlik_No` → `tckimlikno`). |
+| `fieldSizeSampleRate` | `number` | `0` | Fraction of captured responses to sample for approximate uncompressed bytes by path. Sends numbers, never the sampled values. |
+| `allowFields` | `string[]` | none | Only preserve scalar values with these normalized names in replay JSON and query parameters. An empty list masks all scalars. Existing masking rules always win. Paths and field names remain visible. |
 | `groups`          | `Record<string, string \| number \| { key, name? }>` | none | Groups the app is in from the start; same as calling `setGroup` for each. |
 
 ## Groups
@@ -154,7 +156,19 @@ const run = window.apiheron.endScenario();
 const health = window.apiheron.getCaptureHealth();
 ```
 
-The same three functions are exported from `@apiheron/sdk`. `fetch` and
+These functions are also exported from `@apiheron/sdk`. To tag an automated flow, run
+`await withScenario("checkout", () => submitOrder())`. This releases the tag even
+when the function throws. Run one scenario at a time in each tab. Requests that
+start during a scenario carry the tag. A missing request alone gives no evidence
+that the flow completed. When a release is set, a successful callback records
+completion and a rejected callback records failure. Manual runs can call
+`endScenario("completed")` after assertions pass or `endScenario("failed")`
+after failure. The default end marker is unconfirmed. The dashboard excludes
+runs with missing request rows (including ignored, aborted or duplicate adapter
+starts) from completed-run comparisons. Use a collector supporting scenario
+events before upgrading instrumented clients.
+
+`fetch` and
 `XMLHttpRequest` are patched when capture starts, so axios, jQuery and Angular
 need no wiring: a body read as text is tracked when that exact text reaches
 `JSON.parse` within a second, and stays untracked (no field-usage claim) when

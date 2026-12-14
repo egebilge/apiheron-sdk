@@ -7,6 +7,7 @@ import {
   groupNamesDelivered,
   unsentGroupNames,
 } from "./groups";
+import { drainScenarios } from "./scenario";
 import { drainUsage } from "./tracker";
 
 const MAX_EVENTS_PER_BATCH = INGEST_LIMITS.events;
@@ -47,6 +48,12 @@ function validEvent(event: Event): boolean {
   const paths = (values: string[]) =>
     values.length <= INGEST_LIMITS.leaves &&
     values.every((v) => text(v, INGEST_LIMITS.pathLength));
+  if (event.type === "scenario")
+    return (
+      text(event.scenario, 128) &&
+      text(event.scenarioRunId, 64) &&
+      ["completed", "failed", "unknown"].includes(event.outcome)
+    );
   if (event.type === "request") {
     return (
       text(event.id, 64) &&
@@ -104,7 +111,7 @@ export async function flush(
   release?: string,
 ) {
   if (sending) return;
-  const incoming = [...drainRequests(), ...drainUsage()];
+  const incoming = [...drainRequests(), ...drainUsage(), ...drainScenarios()];
   for (const event of incoming) {
     if (!validEvent(event)) {
       diagnostics.dropped++;

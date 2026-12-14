@@ -4,7 +4,12 @@ import { version } from "../package.json";
 import { callSite, capture, drainRequests, isJsonBody } from "../src/capture";
 import { getCaptureHealth } from "../src/diagnostics";
 import { instrumentFetch } from "../src/fetch";
-import { endScenario, startScenario } from "../src/scenario";
+import {
+  currentScenario,
+  endScenario,
+  startScenario,
+  withScenario,
+} from "../src/scenario";
 import { instrumentQueryClient, queryAlias } from "../src/tanstack";
 import { drainUsage, requestIdOf } from "../src/tracker";
 
@@ -113,6 +118,22 @@ test("changed and unchanged refetches preserve native sharing and record new usa
   }
 });
 
+test("scenario helper cleans up after failure and protects active runs", async () => {
+  await expect(
+    withScenario("save", async () => {
+      expect(currentScenario()?.scenario).toBe("save");
+      throw new Error("network");
+    }),
+  ).rejects.toThrow("network");
+  expect(currentScenario()).toBeUndefined();
+  const first = startScenario("outer");
+  try {
+    await expect(withScenario("nested", () => 0)).rejects.toThrow();
+    expect(currentScenario()?.scenarioRunId).toBe(first);
+  } finally {
+    endScenario();
+  }
+});
 test("scenario is captured at request start and every run has its own identity", async () => {
   useFetch(() => ({ a: 1 }));
   const run = startScenario("checkout");

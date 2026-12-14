@@ -5,6 +5,7 @@ import {
   captureFailure,
   captureLazy,
   contentLengthOf,
+  IGNORED_PATHS,
   isJsonBody,
 } from "./capture";
 import { diagnostics } from "./diagnostics";
@@ -123,7 +124,7 @@ function prepare(
   skipPrefix: string,
 ): Omit<Ctx, "downloaded"> | null {
   const url = input instanceof Request ? input.url : String(input);
-  if (url.startsWith(skipPrefix)) return null;
+  if (url.startsWith(skipPrefix) || IGNORED_PATHS.test(url)) return null;
   const method =
     init?.method ?? (input instanceof Request ? input.method : "GET");
   // A Request object carries its body inside; it can't be read without

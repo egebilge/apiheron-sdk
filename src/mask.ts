@@ -12,11 +12,20 @@ export const foldName = (name: string) =>
     .normalize("NFKD")
     .replace(/[^a-z0-9]/g, "");
 
+let allowed: Set<string> | undefined;
+export const allowlisted = (field?: string) =>
+  !allowed || (!!field && allowed.has(foldName(field)));
 let names = new Set<string>();
 let patterns: RegExp[] = [];
 
 /** `init({ maskFields })`: names (exact, folded) or patterns (tested on the folded name). */
-export function setMaskFields(fields: readonly (string | RegExp)[]) {
+export function setMaskFields(
+  fields: readonly (string | RegExp)[],
+  allowFields?: readonly string[],
+) {
+  allowed = allowFields
+    ? new Set(allowFields.map(foldName).filter(Boolean))
+    : undefined;
   names = new Set(
     fields.filter((f): f is string => typeof f === "string").map(foldName),
   );
